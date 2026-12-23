@@ -103,22 +103,22 @@ export class CardAudio {
       s.start(t, Math.random() * 0.5); s.stop(t + a + dur + 0.05);
     };
     switch (name) {
-      case 'dissolve': {   // ประกายระยิบระยับตอนภาพสลาย ยาวราว 3.5 วิ
-        noise('highpass', 3500, 9000, 0.7, 3.8, 0.10, 0.5);
+      case 'dissolve': {   // ประกายระยิบระยับตอนภาพสลาย ยาวราว 2.4 วิ
+        noise('highpass', 3500, 9000, 0.6, 2.4, 0.10, 0.4);
         const notes = [2093, 2349, 2637, 3136, 3520, 4186, 4699, 5274];
-        for (let i = 0; i < 38; i++) {
+        for (let i = 0; i < 23; i++) {
           const tt = t + i * 0.105 + Math.random() * 0.06;
           const f = notes[Math.floor(Math.random() * notes.length)];
-          osc('sine', f, 0, 0.4, 0.05 + 0.03 * Math.sin(i / 38 * Math.PI), 0.004, tt);
+          osc('sine', f, 0, 0.4, 0.05 + 0.03 * Math.sin(i / 23 * Math.PI), 0.004, tt);
         }
         break;
       }
       case 'wind': {        // เสียงลมตอนเมฆลอยเข้า
         const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true;
         const fl = c.createBiquadFilter(); fl.type = 'bandpass'; fl.Q.value = 1.2;
-        fl.frequency.setValueAtTime(300, t); fl.frequency.linearRampToValueAtTime(850, t + 1.1); fl.frequency.linearRampToValueAtTime(420, t + 2.5);
-        const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 0.9); g.gain.linearRampToValueAtTime(0.0001, t + 2.5);
-        s.connect(fl); fl.connect(g); g.connect(out); s.start(t); s.stop(t + 2.6);
+        fl.frequency.setValueAtTime(300, t); fl.frequency.linearRampToValueAtTime(850, t + 0.8); fl.frequency.linearRampToValueAtTime(420, t + 1.8);
+        const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 0.6); g.gain.linearRampToValueAtTime(0.0001, t + 1.8);
+        s.connect(fl); fl.connect(g); g.connect(out); s.start(t); s.stop(t + 1.9);
         break;
       }
       case 'softthud': osc('sine', 150, 70, 0.22, 0.4, 0.008); noise('lowpass', 500, 150, 0.7, 0.12, 0.12, 0.005); break;

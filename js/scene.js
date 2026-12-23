@@ -30,59 +30,58 @@ const smoothNoise = (t, s) => 0.5 * Math.sin(t * 7.1 + s) + 0.3 * Math.sin(t * 1
 
 // ---------- ลำดับเวลา (วินาทีนับจากกล้องเจอการ์ด) ----------
 export const TIMES = {
-  dissolveDur: 4.0,     // ภาพการ์ดสลายเป็นประกาย 4 วิ
-  boyAt: 8.85,          // เด็กเริ่มหล่น
-  boyLand: 9.6,         // เด็กแตะกองยีนส์ = เพลงเริ่ม
-  lightOn: 11.0,
-  blinkFrom: 11.0,
-  greet: 13.5,
+  dissolveDur: 2.5,     // ภาพการ์ดสลายเป็นประกาย 2.5 วิ
+  lightOn: 5.52,        // ไฟโคมเปิด (ก่อนเด็กมา)
+  boyAt: 7.45,          // เด็กเริ่มหล่น เป็นอย่างสุดท้าย
+  boyLand: 8.2,         // เด็กแตะกองยีนส์ = เพลงเริ่ม = คำอวยพรขึ้น
+  blinkFrom: 8.7,
+  greet: 8.2,
 };
 export const SONG_AT = TIMES.boyLand;
 
 // in: ท่าเข้า, at: วินาทีเริ่ม, dur: ยาว, depth: ห่างจากแผ่นหลังมาข้างหน้า, pivot: จุดหมุน (พิกเซล)
 const SPEC = {
   // 1) กองยีนส์หล่นลงมาทีละชั้น
-  PL1: { in: 'pile', at: 4.00, dur: 0.9, depth: 0.36 },
-  PL2: { in: 'pile', at: 4.90, dur: 0.9, depth: 0.47 },
-  PL3: { in: 'pile', at: 5.80, dur: 0.9, depth: 0.56 },
+  PL1: { in: 'pile', at: 2.50, dur: 0.5, depth: 0.36 },
+  PL2: { in: 'pile', at: 2.95, dur: 0.5, depth: 0.47 },
+  PL3: { in: 'pile', at: 3.40, dur: 0.5, depth: 0.56 },
   // 2) เมฆเฟดเข้าจากด้านข้าง
-  CL1: { in: 'slideL', at: 6.40, dur: 1.6, depth: 0.18, idle: 'drift' },
-  CL2: { in: 'slideR', at: 6.60, dur: 1.6, depth: 0.18, idle: 'drift' },
-  CF1: { in: 'slideL', at: 6.85, dur: 1.6, depth: 0.30, idle: 'drift' },
-  CF2: { in: 'slideR', at: 7.00, dur: 1.6, depth: 0.30, idle: 'drift' },
+  CL1: { in: 'slideL', at: 3.70, dur: 0.7, depth: 0.18, idle: 'drift' },
+  CL2: { in: 'slideR', at: 3.80, dur: 0.7, depth: 0.18, idle: 'drift' },
+  CF1: { in: 'slideL', at: 3.92, dur: 0.7, depth: 0.30, idle: 'drift' },
+  CF2: { in: 'slideR', at: 4.00, dur: 0.7, depth: 0.30, idle: 'drift' },
   // 3) เด็ก
   B:   { in: 'boy', at: TIMES.boyAt, dur: 0.75, depth: 0.42, pivot: [1097, 2240], idle: 'boy' },
-  SK:  { in: 'pop', at: 12.9, dur: 0.7, depth: 0.43, idle: 'breathe' },
+  SK:  { in: 'pop', at: 8.60, dur: 0.7, depth: 0.43, idle: 'breathe' },
   // 4) ดาวและชิ้นอื่น ๆ แบบรุ่นแรก
-  LA:  { in: 'swingDrop', at: 10.20, dur: 0.72, depth: 0.00, pivot: [1055, 132] },
-  LB:  { in: 'swingDrop', at: 10.20, dur: 0.72, depth: 0.012, pivot: [1055, 132] },
-  D3:  { in: 'unfurl', at: 10.44, dur: 0.72, depth: 0.04, pivot: [0, 104], idle: 'cloth' },
-  D4:  { in: 'unfurl', at: 10.68, dur: 0.72, depth: 0.04, pivot: [2172, 644], idle: 'cloth' },
-  D1:  { in: 'unfurl', at: 10.56, dur: 0.72, depth: 0.07, pivot: [0, 0], idle: 'cloth' },
-  D1B: { in: 'unfurl', at: 10.80, dur: 0.72, depth: 0.06, pivot: [433, 0], idle: 'cloth' },
-  D2T: { in: 'unfurl', at: 10.91, dur: 0.64, depth: 0.04, pivot: [1594, 0], idle: 'cloth' },
-  D2C: { in: 'unfurl', at: 10.80, dur: 0.72, depth: 0.03, pivot: [2172, 0], idle: 'cloth' },
-  D2B: { in: 'unfurl', at: 11.03, dur: 0.72, depth: 0.05, pivot: [2003, 100], idle: 'cloth' },
-  D2:  { in: 'unfurl', at: 11.15, dur: 0.72, depth: 0.07, pivot: [1821, 0], idle: 'cloth' },
-  PK:  { in: 'hang', at: 11.39, dur: 0.96, depth: 0.10, pivot: [219, 236], idle: 'swing' },
-  S1:  { in: 'twinkleIn', at: 11.63, dur: 0.64, depth: 0.09, idle: 'twinkle' },
-  S2:  { in: 'twinkleIn', at: 11.82, dur: 0.64, depth: 0.13, idle: 'twinkle' },
-  S3:  { in: 'twinkleIn', at: 12.01, dur: 0.64, depth: 0.15, idle: 'twinkle' },
-  S4:  { in: 'hang', at: 11.87, dur: 0.96, depth: 0.11, pivot: [1690, 330], idle: 'swingSmall' },
-  S5:  { in: 'twinkleIn', at: 12.20, dur: 0.64, depth: 0.32, idle: 'twinkle' },
-  S6:  { in: 'twinkleIn', at: 12.39, dur: 0.64, depth: 0.32, idle: 'twinkle' },
-  CR:  { in: 'pop', at: 12.70, dur: 0.72, depth: 0.42, idle: 'breathe', onBoy: [1238, 755], size: 0.75 },
+  LA:  { in: 'swingDrop', at: 4.90, dur: 0.72, depth: 0.00, pivot: [1055, 132] },
+  LB:  { in: 'swingDrop', at: 4.90, dur: 0.72, depth: 0.012, pivot: [1055, 132] },
+  D3:  { in: 'unfurl', at: 5.09, dur: 0.72, depth: 0.04, pivot: [0, 104], idle: 'cloth' },
+  D4:  { in: 'unfurl', at: 5.27, dur: 0.72, depth: 0.04, pivot: [2172, 644], idle: 'cloth' },
+  D1:  { in: 'unfurl', at: 5.18, dur: 0.72, depth: 0.07, pivot: [0, 0], idle: 'cloth' },
+  D1B: { in: 'unfurl', at: 5.36, dur: 0.72, depth: 0.06, pivot: [433, 0], idle: 'cloth' },
+  D2T: { in: 'unfurl', at: 5.45, dur: 0.64, depth: 0.04, pivot: [1594, 0], idle: 'cloth' },
+  D2C: { in: 'unfurl', at: 5.36, dur: 0.72, depth: 0.03, pivot: [2172, 0], idle: 'cloth' },
+  D2B: { in: 'unfurl', at: 5.54, dur: 0.72, depth: 0.05, pivot: [2003, 100], idle: 'cloth' },
+  D2:  { in: 'unfurl', at: 5.63, dur: 0.72, depth: 0.07, pivot: [1821, 0], idle: 'cloth' },
+  PK:  { in: 'hang', at: 5.82, dur: 0.96, depth: 0.10, pivot: [219, 236], idle: 'swing' },
+  S1:  { in: 'twinkleIn', at: 6.00, dur: 0.64, depth: 0.09, idle: 'twinkle' },
+  S2:  { in: 'twinkleIn', at: 6.15, dur: 0.64, depth: 0.13, idle: 'twinkle' },
+  S3:  { in: 'twinkleIn', at: 6.29, dur: 0.64, depth: 0.15, idle: 'twinkle' },
+  S4:  { in: 'hang', at: 6.19, dur: 0.96, depth: 0.11, pivot: [1690, 330], idle: 'swingSmall' },
+  S5:  { in: 'twinkleIn', at: 6.44, dur: 0.64, depth: 0.32, idle: 'twinkle' },
+  S6:  { in: 'twinkleIn', at: 6.59, dur: 0.64, depth: 0.32, idle: 'twinkle' },
+  CR:  { in: 'pop', at: 8.45, dur: 0.72, depth: 0.42, idle: 'breathe', onBoy: [1260, 825], size: 0.75 },
 };
-const SKIP = new Set(['W', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6']);   // ไม่มีผนังและแถบสี่เหลี่ยม
+const SKIP = new Set(['W', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'CR']);   // ไม่มีผนัง แถบสี่เหลี่ยม และมงกุฎ
 
 export const SFX_EVENTS = [
   { t: 0.05, name: 'dissolve' },
-  { t: 4.55, name: 'cloth' }, { t: 5.45, name: 'cloth' }, { t: 6.35, name: 'cloth' },
-  { t: 6.40, name: 'wind' },
+  { t: 2.80, name: 'cloth' }, { t: 3.25, name: 'cloth' }, { t: 3.70, name: 'cloth' },
+  { t: 3.70, name: 'wind' },
+  // หลังเพลงเริ่ม ไม่มีเสียงระยิบระยับ เหลือแค่เสียงเด็กลงกับเสียงไฟเปิด
   { t: TIMES.boyLand, name: 'softthud' },
-  { t: 10.55, name: 'tok' }, { t: TIMES.lightOn, name: 'click' },
-  { t: 11.9, name: 'ting' }, { t: 12.2, name: 'ting' }, { t: 12.5, name: 'ting' }, { t: 12.75, name: 'ting' },
-  { t: TIMES.greet + 0.1, name: 'sparkle' },
+  { t: TIMES.lightOn, name: 'click' },
 ];
 
 // ---------- โหลดภาพ ----------
@@ -153,7 +152,7 @@ export function buildCard({ manifest, tex }) {
     cr.g.position.set(sx(cx) - sx(1097), sy(cy) - sy(2240), 0.006);
     cr.base = cr.g.position.clone();
     cr.m.position.set(0, 0, 0);
-    cr.m.rotation.z = deg(-14);
+    cr.m.rotation.z = deg(-24);
     cr.m.scale.setScalar(cr.spec.size || 1);
     cr.m.renderOrder = B0.m.renderOrder + 10;
   }
@@ -164,7 +163,7 @@ export function buildCard({ manifest, tex }) {
   stage.add(glow);
 
   const greet = makeGreeting(tex['layers/sparkle.webp']);
-  greet.group.position.set(0, sy(600), 0.22 * D);
+  greet.group.position.set(0, sy(650), 0.22 * D);
   stage.add(greet.group);
 
   const sparks = makeDissolveSparks(tex['layers/sparkle.webp']);
@@ -345,7 +344,7 @@ export function applyState(card, t, songT = null) {
     p.s.material.opacity = Math.min(1, q * 8) * (1 - q) * tw;
     p.s.scale.setScalar(p.size * (1 - 0.4 * q) * (0.8 + 0.3 * tw));
   }
-  shadow.material.opacity = 0.5 * clamp01((t - 4.0) / 2.0);
+  shadow.material.opacity = 0.5 * clamp01((t - 2.5) / 1.2);
 
   // ตำแหน่งในเพลง (ใช้โยกตัวตามจังหวะ)
   const st = songT !== null ? songT : (t >= SONG_AT ? t - SONG_AT : null);
