@@ -85,7 +85,12 @@ async function startAR() {
 
   anchor.onTargetFound = () => {
     show('controls', true);
-    if (t0 === null) startTimeline();
+    if (t0 === null) {
+      startTimeline();
+      // ฉากตั้งเกือบตรง แนะนำให้เอียงมือถือมองจากด้านหน้าการ์ด
+      setTimeout(() => show('tilt-hint', true), 3000);
+      setTimeout(() => show('tilt-hint', false), 10000);
+    }
   };
 
   try {
@@ -149,7 +154,7 @@ async function startPreview(withSound = true) {
   window.addEventListener('resize', fit);
 
   // โต๊ะและการ์ดจริง (ในโหมด AR ส่วนนี้คือการ์ดที่พิมพ์ออกมา)
-  const desk = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ color: 0x3a3f4b }));
+  const desk = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: 0x3a3f4b }));
   desk.position.z = -0.002; scene.add(desk);
   const tex = await new Promise((r) => new THREE.TextureLoader().load('assets/card_front.webp', r));
   tex.colorSpace = THREE.SRGBColorSpace;
