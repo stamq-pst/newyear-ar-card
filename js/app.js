@@ -63,19 +63,30 @@ async function startAR() {
   const { renderer, scene, camera } = mindar;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const anchor = mindar.addAnchor(0);
-  anchor.group.add(card.root);
+  // ฉากไม่ได้ผูกกับตัวจับการ์ดตรง ๆ แต่คัดลอกตำแหน่งมาทุกภาพ
+  // ถ้ากล้องหลุดการ์ดแวบเดียว ฉากจะค้างอยู่ที่เดิมอีกราว 1 วินาทีก่อนหาย
+  const holder = new THREE.Group();
+  holder.matrixAutoUpdate = false;
+  holder.visible = false;
+  holder.add(card.root);
+  scene.add(holder);
+  const HOLD_MS = 1000;
+  let lastSeen = -1e9, hasPose = false;
+  const follow = () => {
+    const now = performance.now();
+    if (anchor.visible) {
+      holder.matrix.copy(anchor.group.matrix);
+      holder.matrixWorldNeedsUpdate = true;
+      lastSeen = now; hasPose = true;
+    }
+    holder.visible = hasPose && now - lastSeen < HOLD_MS;
+    show('scan', !holder.visible);
+  };
 
   anchor.onTargetFound = () => {
-    show('scan', false);
     show('controls', true);
-    if (t0 === null) {
-      startTimeline();
-      // แนะนำให้เอียงมือถือ เพราะฉากตั้งเกือบตรง มองจากด้านบนจะเห็นแค่ขอบ
-      setTimeout(() => show('tilt-hint', true), 3000);
-      setTimeout(() => show('tilt-hint', false), 10000);
-    }
+    if (t0 === null) startTimeline();
   };
-  anchor.onTargetLost = () => { show('scan', true); };
 
   try {
     await mindar.start();
@@ -83,11 +94,22 @@ async function startAR() {
     console.error(e);
     return fail('ไม่ได้รับอนุญาตให้ใช้กล้อง หรือเบราว์เซอร์นี้เปิดกล้องไม่ได้');
   }
-  renderer.setAnimationLoop(() => { tick(); renderer.render(scene, camera); });
+  improveCamera(mindar);
+  renderer.setAnimationLoop(() => { follow(); tick(); renderer.render(scene, camera); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) audio.ctx && audio.ctx.suspend();
     else audio.ctx && audio.ctx.resume();
   });
+}
+
+// ขอให้กล้องโฟกัสเองตลอด (ถ้ามือถือรองรับ)
+function improveCamera(mindar) {
+  try {
+    const track = mindar.video && mindar.video.srcObject && mindar.video.srcObject.getVideoTracks()[0];
+    if (!track || !track.getCapabilities) return;
+    const cap = track.getCapabilities();
+    if (cap.focusMode && cap.focusMode.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  } catch (e) { /* มือถือบางรุ่นไม่รองรับ ข้ามไป */ }
 }
 
 function fail(msg) {
@@ -118,7 +140,7 @@ async function startPreview(withSound = true) {
     const fov = camera.fov * Math.PI / 180;
     const dist = Math.max(needH / 2 / Math.tan(fov / 2), needW / 2 / Math.tan(fov / 2) / aspect);
     camera.position.copy(v.center).addScaledVector(v.normal, dist);
-    camera.up.set(0, 0, 1);
+    camera.up.copy(v.up || new THREE.Vector3(0, 0, 1));
     camera.lookAt(v.center);
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -151,8 +173,10 @@ async function startPreview(withSound = true) {
 
   show('controls', true);
   startTimeline();
+  // โยกมุมมองช้า ๆ เหมือนขยับมือถือนิดหน่อย ให้เห็นชั้นที่ลอยเหลื่อมกัน
+  const sway = (tt) => tiltGroup.rotation.set(rx + 0.07 * Math.sin(tt * 0.9), 0, ry + 0.12 * Math.sin(tt * 0.6));
   const loop = () => {
-    tiltGroup.rotation.set(rx, 0, ry);
+    sway(currentT());
     tick();
     renderer.render(scene, camera);
     if (!FREEZE) requestAnimationFrame(loop);
@@ -160,7 +184,7 @@ async function startPreview(withSound = true) {
   };
   if (FREEZE) {
     // สำหรับทดสอบ: วาดภาพที่วินาทีใดก็ได้
-    window.__render = (tt) => { tiltGroup.rotation.set(rx, 0, ry); applyState(card, tt, null); renderer.render(scene, camera); };
+    window.__render = (tt) => { sway(tt); applyState(card, tt, null); renderer.render(scene, camera); };
     setTimeout(loop, 50);
   } else loop();
 }

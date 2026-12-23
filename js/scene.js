@@ -1,4 +1,4 @@
-// การ์ดรุ่นที่ 3: ภาพการ์ดสลายเป็นประกาย แล้วชิ้นกระดาษตั้งขึ้นจากการ์ดแบบป็อปอัพ เด็กหล่นลงกองยีนส์พร้อมเพลง
+// การ์ดรุ่นที่ 3: ภาพการ์ดสลายเป็นประกาย แล้วชิ้นกระดาษวางราบลงบนหน้าการ์ดทีละชิ้น เด็กหล่นลงกองยีนส์เป็นอย่างสุดท้ายพร้อมเพลง
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { BEATS } from './beats.js';
@@ -7,7 +7,8 @@ const CW = 2172, CH = 2896;            // ขนาดภาพต้นฉบ�
 export const CARD_H = CH / CW;         // การ์ดกว้าง 1 หน่วย สูง 1.333
 const S = CONFIG.stageScale;
 const TILT = CONFIG.standAngle * Math.PI / 180;
-const HINGE_Y = -CARD_H / 2 + 0.6;     // แนวพับของฉากบนการ์ด (ค่อนไปกลางการ์ด ชั้นหน้าจะยื่นมาทางผู้ดู)
+export const FLAT = CONFIG.standAngle === 0;   // ฉากวางราบบนหน้าการ์ด
+const HINGE_Y = FLAT ? -CARD_H * S / 2 : -CARD_H / 2 + 0.6;   // ขอบล่างของฉาก
 const P = S / CW;                      // 1 พิกเซลภาพ = กี่หน่วยในฉาก
 const sx = (px) => (px - CW / 2) * P;
 const sy = (py) => (CH - py) * P;
@@ -123,7 +124,7 @@ export function buildCard({ manifest, tex }) {
   root.add(boyShadow);
 
   const stage = new THREE.Group();
-  stage.position.set(0, HINGE_Y, 0);
+  stage.position.set(0, HINGE_Y, FLAT ? 0.002 : 0);
   stage.rotation.x = TILT;
   root.add(stage);
 
@@ -134,7 +135,7 @@ export function buildCard({ manifest, tex }) {
     const spec = SPEC[l.code] || { in: 'twinkleIn', at: 7.0, dur: 0.4, depth: 0.1 };
     const pivot = spec.pivot || [l.x + l.w / 2, l.y + l.h / 2];
     const g = new THREE.Group();
-    g.position.set(sx(pivot[0]), sy(pivot[1]), spec.depth * D);
+    g.position.set(sx(pivot[0]), sy(pivot[1]), (FLAT ? CONFIG.floatBase : 0) + spec.depth * D);   // วางราบ: ลอยเหนือการ์ด ชั้นหน้าสูงกว่า
     const m = new THREE.Mesh(new THREE.PlaneGeometry(l.w * P, l.h * P), basicMat(tex['layers/' + l.file]));
     m.position.set((l.x + l.w / 2 - pivot[0]) * P, -(l.y + l.h / 2 - pivot[1]) * P, 0);
     m.renderOrder = 10 + Math.round(spec.depth * 1000);
@@ -158,12 +159,14 @@ export function buildCard({ manifest, tex }) {
   }
 
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(S, CARD_H * S), basicMat(makeLightCone(), { opacity: 0 }));
-  glow.position.set(0, CARD_H * S / 2, 0.02 * D);
+  glow.position.set(0, CARD_H * S / 2, FLAT ? CONFIG.floatBase + 0.004 : 0.02 * D);
+  if (FLAT) glow.scale.setScalar(CONFIG.floatGrow);   // ขยายพร้อมโคมไฟ
   glow.renderOrder = 10 + 20;
   stage.add(glow);
 
   const greet = makeGreeting(tex['layers/sparkle.webp']);
-  greet.group.position.set(0, sy(650), 0.22 * D);
+  greet.group.position.set(0, sy(FLAT ? 700 : 650), 0.22 * D);
+  greet.baseY = greet.group.position.y;
   stage.add(greet.group);
 
   const sparks = makeDissolveSparks(tex['layers/sparkle.webp']);
@@ -344,7 +347,7 @@ export function applyState(card, t, songT = null) {
     p.s.material.opacity = Math.min(1, q * 8) * (1 - q) * tw;
     p.s.scale.setScalar(p.size * (1 - 0.4 * q) * (0.8 + 0.3 * tw));
   }
-  shadow.material.opacity = 0.5 * clamp01((t - 2.5) / 1.2);
+  shadow.material.opacity = FLAT ? 0 : 0.5 * clamp01((t - 2.5) / 1.2);
 
   // ตำแหน่งในเพลง (ใช้โยกตัวตามจังหวะ)
   const st = songT !== null ? songT : (t >= SONG_AT ? t - SONG_AT : null);
@@ -359,9 +362,9 @@ export function applyState(card, t, songT = null) {
       const p = clamp01((t - sp.at) / sp.dur), dt = t - sp.at;
       op = 1;
       switch (sp.in) {
-        case 'pile': dy = (1 - easeOutBounce(p)) * 0.55 * S; op = clamp01(p * 5); break;   // หล่นลงมาเด้งเบา ๆ
-        case 'swingDrop': dy = (1 - easeOutCubic(p)) * 0.45 * S; op = clamp01(p * 4); rot = p < 1 ? 0 : dampedSwing(dt - sp.dur, deg(3.5), 1.1, 2.2); break;
-        case 'hang': dy = (1 - easeOutBack(p, 2.2)) * 0.3 * S; op = clamp01(p * 4); rot = dampedSwing(dt, deg(code === 'PK' ? 12 : 9), 0.8, 1.2); break;
+        case 'pile': dy = (1 - easeOutBounce(p)) * (FLAT ? 0.15 : 0.55) * S; op = clamp01(p * 5); break;   // หล่นลงมาเด้งเบา ๆ
+        case 'swingDrop': dy = (1 - easeOutCubic(p)) * (FLAT ? 0.12 : 0.45) * S; op = clamp01(p * 4); rot = p < 1 ? 0 : dampedSwing(dt - sp.dur, deg(3.5), 1.1, 2.2); break;
+        case 'hang': dy = (1 - easeOutBack(p, 2.2)) * (FLAT ? 0.12 : 0.3) * S; op = clamp01(p * 4); rot = dampedSwing(dt, deg(code === 'PK' ? 12 : 9), 0.8, 1.2); break;
         case 'unfurl': { const e = easeOutBack(p, 1.4); scy = Math.max(0.02, e); op = clamp01(p * 4); rot = deg(8 * (1 - p)); break; }
         case 'slideL': dx = -(1 - easeOutCubic(p)) * 0.6 * S; op = easeOutCubic(p); break;
         case 'slideR': dx = (1 - easeOutCubic(p)) * 0.6 * S; op = easeOutCubic(p); break;
@@ -371,7 +374,7 @@ export function applyState(card, t, songT = null) {
           rot = deg(90 * (1 - easeOutCubic(p))); m.material.color.setScalar(1 + 0.6 * (1 - p)); break;
         }
         case 'boy': {
-          if (p < 1) { dy = (1 - easeInQuad(p)) * 0.9 * S; op = clamp01(p * 6); }
+          if (p < 1) { dy = FLAT ? 0 : (1 - easeInQuad(p)) * 0.9 * S; op = clamp01(p * (FLAT ? 2.5 : 6)); }
           else {   // ย่อตัวตอนแตะพื้นแล้วยืดกลับ แบบรุ่นแรก
             const q = clamp01((dt - sp.dur) / 0.6), sq = Math.sin(Math.PI * q) * (1 - q * 0.3);
             scy = 1 - 0.09 * sq; scx = 1 + 0.06 * sq;
@@ -406,9 +409,17 @@ export function applyState(card, t, songT = null) {
         }
       }
     }
-    g.position.set(L.base.x + dx, L.base.y + dy, L.base.z);
+    // ลอยขึ้นจากผิวการ์ดตอนเข้าฉาก แล้วขยับขึ้นลงเบา ๆ
+    let z = L.base.z, k = 1;
+    if (FLAT && t >= sp.at) {
+      const rp = easeOutCubic(clamp01((t - sp.at) / Math.max(sp.dur, 0.6)));
+      z = L.base.z * rp + 0.006 * Math.sin(2 * Math.PI * t / 3.4 + L.phase) * clamp01((t - sp.at - sp.dur) / 1.0);
+      k = 1 + (CONFIG.floatGrow - 1) * rp;   // ขยายขึ้นขณะลอย (นับจากกลางการ์ด)
+    }
+    const cy = CARD_H * S / 2;
+    g.position.set((L.base.x + dx) * k, cy + (L.base.y + dy - cy) * k, z);
     g.rotation.set(0, 0, rot);
-    g.scale.set(scx, scy, 1);
+    g.scale.set(scx * k, scy * k, 1);
     m.material.opacity = op;
     g.visible = op > 0.001;
   }
@@ -443,9 +454,12 @@ export function applyState(card, t, songT = null) {
     greet.group.visible = true;
     const p = clamp01(gt / 1.2);
     const s = Math.max(0.001, easeOutBack(p, 1.4));
-    greet.group.scale.set(s, s, 1);
+    const gs = FLAT ? 0.56 : 1;   // วางราบ: ย่อให้พอดีช่องระหว่างโคมไฟกับหัวเด็ก
+    const gk = FLAT ? 1 + (CONFIG.floatGrow - 1) * easeOutCubic(clamp01(gt / 1.2)) : 1;
+    greet.group.scale.set(s * gs * gk, s * gs * gk, 1);
+    if (FLAT) greet.group.position.y = CARD_H * S / 2 + (greet.baseY - CARD_H * S / 2) * gk;
     greet.mesh.material.opacity = clamp01(p * 2.5);
-    greet.group.position.z = 0.22 * CONFIG.depthScale + 0.004 * Math.sin(2 * Math.PI * gt / 3);
+    greet.group.position.z = (FLAT ? CONFIG.greetFloat * easeOutCubic(clamp01(gt / 1.2)) : 0.22 * CONFIG.depthScale) + 0.004 * Math.sin(2 * Math.PI * gt / 3);
     greet.sparks.forEach(({ s: sm, ph, sz }) => {
       const w = Math.max(0, Math.sin(2 * Math.PI * gt / 1.6 + ph)), k = clamp01((gt - 0.3) / 0.6);
       sm.scale.setScalar(Math.max(0.001, w * sz * k)); sm.rotation.z = gt * 1.5 + ph; sm.material.opacity = w * k;
@@ -455,6 +469,10 @@ export function applyState(card, t, songT = null) {
 
 // มุมมองสำหรับโหมดดูตัวอย่าง: มองตั้งฉากกับฉากป็อปอัพ เห็นการ์ดด้านล่าง
 export function viewInfo() {
+  if (FLAT) {   // มองลงมาจากด้านบนการ์ด เอียงเล็กน้อย เหมือนถือมือถือเหนือการ์ด
+    const a2 = deg(12);
+    return { center: new THREE.Vector3(0, 0, 0), normal: new THREE.Vector3(0, -Math.sin(a2), Math.cos(a2)), up: new THREE.Vector3(0, 1, 0), height: CARD_H * 1.2 };
+  }
   const h = CARD_H * S, d = 0.25;
   const center = new THREE.Vector3(0, HINGE_Y + (h / 2) * Math.cos(TILT) - d * Math.sin(TILT), (h / 2) * Math.sin(TILT) + d * Math.cos(TILT));
   // มองลงมาเฉียงเล็กน้อยจากด้านหน้า (ประมาณ 25 องศาเหนือแนวตั้งฉาก) ให้เห็นพื้นการ์ด
