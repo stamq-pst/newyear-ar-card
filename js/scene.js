@@ -1,20 +1,21 @@
-// ฉากการ์ด: วางชิ้น paper craft ทั้งหมดและกำหนดท่าของแต่ละชิ้นตามเวลา
+// การ์ดรุ่นที่ 3: ภาพการ์ดสลายเป็นประกาย แล้วชิ้นกระดาษตั้งขึ้นจากการ์ดแบบป็อปอัพ เด็กหล่นลงกองยีนส์พร้อมเพลง
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { BEATS } from './beats.js';
 
-const CW = 2172, CH = 2896;           // ขนาดภาพต้นฉบับ (พิกเซล)
-const U = 1 / CW;                     // 1 พิกเซล = กี่หน่วย (การ์ดกว้าง 1 หน่วย)
-export const CARD_H = CH / CW;        // ความสูงการ์ด = 1.333
+const CW = 2172, CH = 2896;            // ขนาดภาพต้นฉบับ (พิกเซล)
+export const CARD_H = CH / CW;         // การ์ดกว้าง 1 หน่วย สูง 1.333
+const S = CONFIG.stageScale;
+const TILT = CONFIG.standAngle * Math.PI / 180;
+const HINGE_Y = -CARD_H / 2 + 0.6;     // แนวพับของฉากบนการ์ด (ค่อนไปกลางการ์ด ชั้นหน้าจะยื่นมาทางผู้ดู)
+const P = S / CW;                      // 1 พิกเซลภาพ = กี่หน่วยในฉาก
+const sx = (px) => (px - CW / 2) * P;
+const sy = (py) => (CH - py) * P;
 
-const px2x = (px) => px * U - 0.5;
-const px2y = (py) => CARD_H / 2 - py * U;
 const deg = (d) => d * Math.PI / 180;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const lerp = (a, b, t) => a + (b - a) * t;
-
-// ---------- easing ----------
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
-const easeInCubic = (t) => t * t * t;
 const easeInQuad = (t) => t * t;
 const easeOutBack = (t, s = 1.70158) => 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2);
 function easeOutBounce(t) {
@@ -24,352 +25,441 @@ function easeOutBounce(t) {
   if (t < 2.5 / d1) return n1 * (t -= 2.25 / d1) * t + 0.9375;
   return n1 * (t -= 2.625 / d1) * t + 0.984375;
 }
-// เด้งเบา ๆ ครั้งเดียว (สำหรับแถบสี่เหลี่ยม)
-function easeOutOneBounce(t) {
-  if (t < 0.7) { const q = t / 0.7; return q * q; }
-  const q = (t - 0.7) / 0.3;                  // 0..1
-  return 1 - 0.06 * Math.sin(Math.PI * q);
-}
-// แกว่งแล้วค่อย ๆ หยุด
 const dampedSwing = (dt, amp, freq, decay) => dt < 0 ? 0 : amp * Math.exp(-decay * dt) * Math.sin(2 * Math.PI * freq * dt);
+const smoothNoise = (t, s) => 0.5 * Math.sin(t * 7.1 + s) + 0.3 * Math.sin(t * 13.7 + s * 2.3) + 0.2 * Math.sin(t * 23.3 + s * 0.7);
 
-// สัญญาณสุ่มนุ่ม ๆ สำหรับไฟวูบ
-function smoothNoise(t, seed) {
-  return 0.5 * Math.sin(t * 7.1 + seed) + 0.3 * Math.sin(t * 13.7 + seed * 2.3) + 0.2 * Math.sin(t * 23.3 + seed * 0.7);
-}
-
-// ---------- ท่าของแต่ละชิ้น ----------
-// in: ท่าเข้า, at: เวลาเริ่ม (วินาที), dur: ยาวกี่วินาที, pivot: จุดหมุน (พิกเซลบนการ์ด), depth: ลอยห่างจากผนังเท่าไร
-const SPEC = {
-  W:   { in: 'none', depth: 0 },
-  T1:  { in: 'drop1', at: 1.50, dur: 0.5, depth: 0.006 },
-  T2:  { in: 'drop1', at: 1.65, dur: 0.5, depth: 0.006 },
-  T3:  { in: 'drop1', at: 1.80, dur: 0.5, depth: 0.006 },
-  T4:  { in: 'drop1', at: 1.95, dur: 0.5, depth: 0.006 },
-  T5:  { in: 'drop1', at: 2.10, dur: 0.5, depth: 0.006 },
-  T6:  { in: 'drop1', at: 2.25, dur: 0.5, depth: 0.006 },
-  CR:  { in: 'pop', at: 6.60, dur: 0.45, depth: 0.010, idle: 'breathe' },
-  SK:  { in: 'pop', at: 6.75, dur: 0.45, depth: 0.010, idle: 'breathe' },
-  S2:  { in: 'drop', at: 6.12, dur: 0.5, depth: 0.010, idle: 'twinkle' },
-  S3:  { in: 'drop', at: 6.24, dur: 0.5, depth: 0.010, idle: 'twinkle' },
-  S4:  { in: 'hang', at: 6.30, dur: 0.6, depth: 0.012, pivot: [1690, 330], idle: 'swingSmall' },
-  LA:  { in: 'swingDrop', at: 2.50, dur: 0.45, depth: 0.014, pivot: [1055, 132] },
-  LB:  { in: 'swingDrop', at: 2.50, dur: 0.45, depth: 0.016, pivot: [1055, 132], idle: 'lamp' },
-  D3:  { in: 'unfurl', at: 3.20, dur: 0.5, depth: 0.022, pivot: [0, 104], idle: 'cloth' },
-  D4:  { in: 'unfurl', at: 3.35, dur: 0.5, depth: 0.022, pivot: [2172, 644], idle: 'cloth' },
-  PK:  { in: 'hang', at: 4.40, dur: 0.6, depth: 0.026, pivot: [219, 236], idle: 'swing' },
-  D1B: { in: 'unfurl', at: 3.60, dur: 0.5, depth: 0.024, pivot: [433, 0], idle: 'cloth' },
-  D1:  { in: 'unfurl', at: 3.50, dur: 0.5, depth: 0.026, pivot: [0, 0], idle: 'cloth' },
-  S1:  { in: 'drop', at: 6.00, dur: 0.5, depth: 0.028, idle: 'twinkle' },
-  D2T: { in: 'unfurl', at: 3.70, dur: 0.45, depth: 0.022, pivot: [1594, 0], idle: 'cloth' },
-  D2C: { in: 'unfurl', at: 3.80, dur: 0.5, depth: 0.022, pivot: [2172, 0], idle: 'cloth' },
-  D2B: { in: 'unfurl', at: 3.95, dur: 0.5, depth: 0.024, pivot: [2003, 100], idle: 'cloth' },
-  D2:  { in: 'unfurl', at: 4.05, dur: 0.5, depth: 0.026, pivot: [1821, 0], idle: 'cloth' },
-  CL1: { in: 'slideL', at: 5.00, dur: 0.7, depth: 0.030, idle: 'drift' },
-  CL2: { in: 'slideR', at: 5.15, dur: 0.7, depth: 0.030, idle: 'drift' },
-  CF1: { in: 'slideL', at: 5.45, dur: 0.7, depth: 0.038, idle: 'drift' },
-  S5:  { in: 'drop', at: 6.36, dur: 0.5, depth: 0.040, idle: 'twinkle' },
-  CF2: { in: 'slideR', at: 5.60, dur: 0.7, depth: 0.038, idle: 'drift' },
-  S6:  { in: 'drop', at: 6.48, dur: 0.5, depth: 0.040, idle: 'twinkle' },
-  PL1: { in: 'pile', at: 7.00, dur: 0.5, depth: 0.044 },
-  B:   { in: 'boy', at: 8.00, dur: 0.45, depth: 0.050, pivot: [1097, 2240], idle: 'boy' },
-  PL2: { in: 'pile', at: 7.30, dur: 0.5, depth: 0.056 },
-  PL3: { in: 'pile', at: 7.60, dur: 0.5, depth: 0.064 },
-};
-
+// ---------- ลำดับเวลา (วินาทีนับจากกล้องเจอการ์ด) ----------
 export const TIMES = {
-  flyOutStart: 1.0, flyOutEnd: 1.5,
-  lightOn: 2.85,
-  greeting: 10.0,
+  dissolveDur: 4.0,     // ภาพการ์ดสลายเป็นประกาย 4 วิ
+  boyAt: 8.85,          // เด็กเริ่มหล่น
+  boyLand: 9.6,         // เด็กแตะกองยีนส์ = เพลงเริ่ม
+  lightOn: 11.0,
+  blinkFrom: 11.0,
+  greet: 13.5,
 };
+export const SONG_AT = TIMES.boyLand;
 
-// เสียงประกอบตามเวลา (เล่นครั้งเดียวต่อรอบ)
+// in: ท่าเข้า, at: วินาทีเริ่ม, dur: ยาว, depth: ห่างจากแผ่นหลังมาข้างหน้า, pivot: จุดหมุน (พิกเซล)
+const SPEC = {
+  // 1) กองยีนส์หล่นลงมาทีละชั้น
+  PL1: { in: 'pile', at: 4.00, dur: 0.9, depth: 0.36 },
+  PL2: { in: 'pile', at: 4.90, dur: 0.9, depth: 0.47 },
+  PL3: { in: 'pile', at: 5.80, dur: 0.9, depth: 0.56 },
+  // 2) เมฆเฟดเข้าจากด้านข้าง
+  CL1: { in: 'slideL', at: 6.40, dur: 1.6, depth: 0.18, idle: 'drift' },
+  CL2: { in: 'slideR', at: 6.60, dur: 1.6, depth: 0.18, idle: 'drift' },
+  CF1: { in: 'slideL', at: 6.85, dur: 1.6, depth: 0.30, idle: 'drift' },
+  CF2: { in: 'slideR', at: 7.00, dur: 1.6, depth: 0.30, idle: 'drift' },
+  // 3) เด็ก
+  B:   { in: 'boy', at: TIMES.boyAt, dur: 0.75, depth: 0.42, pivot: [1097, 2240], idle: 'boy' },
+  SK:  { in: 'pop', at: 12.9, dur: 0.7, depth: 0.43, idle: 'breathe' },
+  // 4) ดาวและชิ้นอื่น ๆ แบบรุ่นแรก
+  LA:  { in: 'swingDrop', at: 10.20, dur: 0.72, depth: 0.00, pivot: [1055, 132] },
+  LB:  { in: 'swingDrop', at: 10.20, dur: 0.72, depth: 0.012, pivot: [1055, 132] },
+  D3:  { in: 'unfurl', at: 10.44, dur: 0.72, depth: 0.04, pivot: [0, 104], idle: 'cloth' },
+  D4:  { in: 'unfurl', at: 10.68, dur: 0.72, depth: 0.04, pivot: [2172, 644], idle: 'cloth' },
+  D1:  { in: 'unfurl', at: 10.56, dur: 0.72, depth: 0.07, pivot: [0, 0], idle: 'cloth' },
+  D1B: { in: 'unfurl', at: 10.80, dur: 0.72, depth: 0.06, pivot: [433, 0], idle: 'cloth' },
+  D2T: { in: 'unfurl', at: 10.91, dur: 0.64, depth: 0.04, pivot: [1594, 0], idle: 'cloth' },
+  D2C: { in: 'unfurl', at: 10.80, dur: 0.72, depth: 0.03, pivot: [2172, 0], idle: 'cloth' },
+  D2B: { in: 'unfurl', at: 11.03, dur: 0.72, depth: 0.05, pivot: [2003, 100], idle: 'cloth' },
+  D2:  { in: 'unfurl', at: 11.15, dur: 0.72, depth: 0.07, pivot: [1821, 0], idle: 'cloth' },
+  PK:  { in: 'hang', at: 11.39, dur: 0.96, depth: 0.10, pivot: [219, 236], idle: 'swing' },
+  S1:  { in: 'twinkleIn', at: 11.63, dur: 0.64, depth: 0.09, idle: 'twinkle' },
+  S2:  { in: 'twinkleIn', at: 11.82, dur: 0.64, depth: 0.13, idle: 'twinkle' },
+  S3:  { in: 'twinkleIn', at: 12.01, dur: 0.64, depth: 0.15, idle: 'twinkle' },
+  S4:  { in: 'hang', at: 11.87, dur: 0.96, depth: 0.11, pivot: [1690, 330], idle: 'swingSmall' },
+  S5:  { in: 'twinkleIn', at: 12.20, dur: 0.64, depth: 0.32, idle: 'twinkle' },
+  S6:  { in: 'twinkleIn', at: 12.39, dur: 0.64, depth: 0.32, idle: 'twinkle' },
+  CR:  { in: 'pop', at: 12.70, dur: 0.72, depth: 0.42, idle: 'breathe', onBoy: [1238, 755], size: 0.75 },
+};
+const SKIP = new Set(['W', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6']);   // ไม่มีผนังและแถบสี่เหลี่ยม
+
 export const SFX_EVENTS = [
-  { t: 1.0, name: 'whoosh' },
-  ...[0, 1, 2, 3, 4, 5].map((i) => ({ t: 1.5 + i * 0.15 + 0.35, name: 'tok' })),
-  { t: 2.85, name: 'click' },
-  { t: 3.2, name: 'flap' }, { t: 3.6, name: 'flap' }, { t: 3.95, name: 'flap' },
-  ...[6.0, 6.12, 6.24, 6.36, 6.48].map((t) => ({ t: t + 0.35, name: 'ting' })),
-  { t: 6.6, name: 'ting' },
-  { t: 7.35, name: 'thud' }, { t: 7.65, name: 'thud' }, { t: 7.95, name: 'thud' },
-  { t: 8.45, name: 'softthud' },
-  { t: 10.0, name: 'sparkle' },
+  { t: 0.05, name: 'dissolve' },
+  { t: 4.55, name: 'cloth' }, { t: 5.45, name: 'cloth' }, { t: 6.35, name: 'cloth' },
+  { t: 6.40, name: 'wind' },
+  { t: TIMES.boyLand, name: 'softthud' },
+  { t: 10.55, name: 'tok' }, { t: TIMES.lightOn, name: 'click' },
+  { t: 11.9, name: 'ting' }, { t: 12.2, name: 'ting' }, { t: 12.5, name: 'ting' }, { t: 12.75, name: 'ting' },
+  { t: TIMES.greet + 0.1, name: 'sparkle' },
 ];
 
 // ---------- โหลดภาพ ----------
 export async function loadAssets(base = 'assets/') {
   const manifest = await (await fetch(base + 'layers.json')).json();
   const loader = new THREE.TextureLoader();
-  const load = (f) => new Promise((res, rej) => loader.load(base + 'layers/' + f, (t) => {
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.generateMipmaps = true;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.anisotropy = 4;
-    res(t);
+  const load = (f) => new Promise((res, rej) => loader.load(base + f, (t) => {
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; res(t);
   }, undefined, rej));
   const tex = {};
-  const files = manifest.layers.map((l) => l.file).concat(['B_half.webp', 'B_closed.webp', 'glow.webp', 'shadow.webp', 'sparkle.webp']);
+  const files = manifest.layers.filter((l) => !SKIP.has(l.code)).map((l) => 'layers/' + l.file)
+    .concat(['layers/B_half.webp', 'layers/B_closed.webp', 'layers/shadow.webp', 'layers/sparkle.webp', 'card_front.webp']);
   await Promise.all(files.map(async (f) => { tex[f] = await load(f); }));
-  await document.fonts.load('80px "Sriracha"', 'ขอให้').catch(() => {});
+  await document.fonts.load('80px "Sriracha"', 'สวัสดีปีใหม่ 2570').catch(() => {});
   return { manifest, tex };
 }
 
+const basicMat = (map, extra = {}) => new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false, ...extra });
+
 // ---------- สร้างฉาก ----------
 export function buildCard({ manifest, tex }) {
-  const root = new THREE.Group();      // วางบนการ์ดจริง (ตรงกับภาพที่พิมพ์)
-  const float = new THREE.Group();     // กลุ่มที่ยกลอยขึ้น
-  root.add(float);
+  const root = new THREE.Group();
 
-  const mat = (map, extra = {}) => new THREE.MeshBasicMaterial({
-    map, transparent: true, depthTest: false, depthWrite: false, ...extra,
-  });
+  // พื้นการ์ดเรียบ โผล่ขึ้นมาเมื่อภาพการ์ดสลาย (ปิดภาพที่พิมพ์ไว้)
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(1, CARD_H), basicMat(makeBaseTexture(), { transparent: false }));
+  base.position.z = 0.0005; base.renderOrder = 1;
+  root.add(base);
 
-  // เงาบนการ์ด
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.22, CARD_H * 1.18), mat(tex['shadow.webp'], { opacity: 0 }));
-  shadow.position.set(0.02, -0.03, 0.001);
-  shadow.renderOrder = 0;
+  const dissolveMat = makeDissolveMaterial(tex['card_front.webp']);
+  const cardImg = new THREE.Mesh(new THREE.PlaneGeometry(1, CARD_H), dissolveMat);
+  cardImg.position.z = 0.001; cardImg.renderOrder = 2;
+  root.add(cardImg);
+
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.6), basicMat(tex['layers/shadow.webp'], { opacity: 0 }));
+  shadow.position.set(0, HINGE_Y - 0.28, 0.002); shadow.renderOrder = 3;
   root.add(shadow);
+  const boyShadow = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.12), basicMat(tex['layers/shadow.webp'], { opacity: 0 }));
+  boyShadow.renderOrder = 4;
+  root.add(boyShadow);
 
+  const stage = new THREE.Group();
+  stage.position.set(0, HINGE_Y, 0);
+  stage.rotation.x = TILT;
+  root.add(stage);
+
+  const D = CONFIG.depthScale;
   const layers = {};
   for (const l of manifest.layers) {
-    const spec = SPEC[l.code] || { in: 'drop', at: 6, dur: 0.5, depth: 0.02 };
+    if (SKIP.has(l.code)) continue;
+    const spec = SPEC[l.code] || { in: 'twinkleIn', at: 7.0, dur: 0.4, depth: 0.1 };
     const pivot = spec.pivot || [l.x + l.w / 2, l.y + l.h / 2];
     const g = new THREE.Group();
-    g.position.set(px2x(pivot[0]), px2y(pivot[1]), 0);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(l.w * U, l.h * U), mat(tex[l.file]));
-    m.position.set((l.x + l.w / 2 - pivot[0]) * U, -(l.y + l.h / 2 - pivot[1]) * U, 0);
-    m.renderOrder = 10 + l.z * 2;
+    g.position.set(sx(pivot[0]), sy(pivot[1]), spec.depth * D);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(l.w * P, l.h * P), basicMat(tex['layers/' + l.file]));
+    m.position.set((l.x + l.w / 2 - pivot[0]) * P, -(l.y + l.h / 2 - pivot[1]) * P, 0);
+    m.renderOrder = 10 + Math.round(spec.depth * 1000);
     g.add(m);
-    float.add(g);
+    stage.add(g);
     layers[l.code] = { ...l, spec, g, m, base: g.position.clone(), phase: (l.z * 1.618) % (Math.PI * 2) };
   }
-  // ภาพกะพริบตาของเด็ก
   const boy = layers.B;
-  boy.texOpen = boy.m.material.map;
-  boy.texHalf = tex['B_half.webp'];
-  boy.texClosed = tex['B_closed.webp'];
+  boy.texOpen = boy.m.material.map; boy.texHalf = tex['layers/B_half.webp']; boy.texClosed = tex['layers/B_closed.webp'];
+  // มงกุฎลอยเหนือหัวเด็ก เยื้องขวา โยกไปพร้อมตัวเด็ก
+  const cr = layers.CR, B0 = layers.B;
+  if (cr && cr.spec.onBoy) {
+    const [cx, cy] = cr.spec.onBoy;
+    stage.remove(cr.g); B0.g.add(cr.g);
+    cr.g.position.set(sx(cx) - sx(1097), sy(cy) - sy(2240), 0.006);
+    cr.base = cr.g.position.clone();
+    cr.m.position.set(0, 0, 0);
+    cr.m.rotation.z = deg(-14);
+    cr.m.scale.setScalar(cr.spec.size || 1);
+    cr.m.renderOrder = B0.m.renderOrder + 10;
+  }
 
-  // แสงนวลใต้โคม (อยู่เหนือแถบสี่เหลี่ยม ใต้โคม)
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, CARD_H), mat(tex['glow.webp'], { opacity: 0, blending: THREE.AdditiveBlending }));
-  glow.renderOrder = 10 + 7.5 * 2;
-  glow.position.z = 0.008;
-  float.add(glow);
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(S, CARD_H * S), basicMat(makeLightCone(), { opacity: 0 }));
+  glow.position.set(0, CARD_H * S / 2, 0.02 * D);
+  glow.renderOrder = 10 + 20;
+  stage.add(glow);
 
-  // คำอวยพร
-  const greet = makeGreeting(tex['sparkle.webp']);
-  greet.group.position.set(0, px2y(590), 0.09);
-  float.add(greet.group);
+  const greet = makeGreeting(tex['layers/sparkle.webp']);
+  greet.group.position.set(0, sy(600), 0.22 * D);
+  stage.add(greet.group);
 
-  return { root, float, shadow, layers, glow, greet };
+  const sparks = makeDissolveSparks(tex['layers/sparkle.webp']);
+  root.add(sparks.group);
+
+  return { root, stage, base, cardImg, dissolveMat, shadow, boyShadow, layers, glow, greet, sparks };
+}
+
+function makeLightCone() {
+  const W = 512, H = Math.round(512 * CARD_H);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.filter = 'blur(16px)';
+  const g = c.createLinearGradient(0, H * 0.14, 0, H * 0.62);
+  g.addColorStop(0, 'rgba(255,236,190,0.42)'); g.addColorStop(0.5, 'rgba(255,232,185,0.14)'); g.addColorStop(1, 'rgba(255,240,205,0)');
+  c.fillStyle = g;
+  c.beginPath();
+  c.moveTo(W * 0.22, H * 0.14); c.lineTo(W * 0.78, H * 0.14); c.lineTo(W * 0.92, H * 0.62); c.lineTo(W * 0.08, H * 0.62);
+  c.closePath(); c.fill();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// พื้นการ์ดสีกรมท่า มีตะเข็บเย็บแบบยีนส์รอบขอบ
+function makeBaseTexture() {
+  const W = 512, H = Math.round(512 * CARD_H);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  const g = c.createRadialGradient(W / 2, H * 0.42, 20, W / 2, H / 2, H * 0.75);
+  g.addColorStop(0, '#2b4f84'); g.addColorStop(1, '#0d1d38');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 2600; i++) {
+    c.fillStyle = `rgba(255,255,255,${Math.random() * 0.035})`;
+    c.fillRect(Math.random() * W, Math.random() * H, 1.5, 1.5);
+  }
+  c.setLineDash([10, 7]); c.lineWidth = 3; c.strokeStyle = 'rgba(214,170,96,0.75)';
+  c.strokeRect(16, 16, W - 32, H - 32);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeDissolveMaterial(map) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: map }, progress: { value: 0 } },
+    transparent: true, depthTest: false, depthWrite: false,
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform sampler2D map; uniform float progress; varying vec2 vUv;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        float a = hash(i), b = hash(i + vec2(1.0, 0.0)), c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+      void main(){
+        vec4 c = texture2D(map, vUv);
+        float n = 0.6 * vnoise(vUv * vec2(8.0, 11.0)) + 0.4 * vnoise(vUv * vec2(29.0, 39.0));
+        n = n * 0.8 + vUv.y * 0.2;
+        float thr = progress * 1.25 - 0.12;
+        float e = smoothstep(thr, thr + 0.08, n);
+        if (e <= 0.002) discard;
+        float glow = (1.0 - e) * step(0.0001, progress);
+        vec3 col = mix(c.rgb, vec3(1.0, 0.93, 0.75) * 1.4, glow);
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+function dotTexture() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const c = cv.getContext('2d');
+  const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,250,230,1)'); g.addColorStop(0.35, 'rgba(255,235,190,0.6)'); g.addColorStop(1, 'rgba(255,230,180,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(cv);
+}
+
+function makeDissolveSparks(sparkTex) {
+  const group = new THREE.Group();
+  const dot = dotTexture();
+  const list = [];
+  const span = TIMES.dissolveDur;
+  for (let i = 0; i < 180; i++) {
+    const star = i % 3 === 0;
+    const mat = new THREE.SpriteMaterial({ map: star ? sparkTex : dot, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+    const s = new THREE.Sprite(mat);
+    s.renderOrder = 900;
+    const x = (Math.random() - 0.5) * 0.96, y = (Math.random() - 0.5) * CARD_H * 0.96;
+    // ประกายเกิดตามแนวที่ภาพกำลังสลาย (ล่างขึ้นบน) กระจายตลอด 3-4 วิ
+    const start = clamp01(0.05 + (y / CARD_H + 0.5) * 0.7 + (Math.random() - 0.5) * 0.25) * span * 0.92;
+    list.push({ s, x, y, start, life: 1.4 + Math.random() * 1.0, rise: 0.3 + Math.random() * 0.5,
+      dx: (Math.random() - 0.5) * 0.14, size: (star ? 0.05 : 0.03) * (0.6 + Math.random() * 0.8), ph: Math.random() * 6.28 });
+    group.add(s);
+  }
+  return { group, list };
+}
+
+// วาดหัวใจสีฟ้า (แทนอีโมจิ 💙 ให้เหมือนกันทุกเครื่อง)
+function drawHeart(c, cx, cy, size) {
+  c.save();
+  c.translate(cx, cy); c.scale(size / 100, size / 100);
+  c.beginPath();
+  c.moveTo(0, 30);
+  c.bezierCurveTo(-55, -5, -45, -60, 0, -32);
+  c.bezierCurveTo(45, -60, 55, -5, 0, 30);
+  c.closePath();
+  const g = c.createLinearGradient(0, -50, 0, 30);
+  g.addColorStop(0, '#7cc4ff'); g.addColorStop(1, '#2f7fe0');
+  c.shadowColor = 'rgba(6,18,45,0.9)'; c.shadowBlur = 18;
+  c.fillStyle = g; c.fill();
+  c.shadowBlur = 0;
+  c.fillStyle = 'rgba(255,255,255,0.55)';
+  c.beginPath(); c.ellipse(-18, -22, 9, 6, -0.6, 0, Math.PI * 2); c.fill();
+  c.restore();
 }
 
 function makeGreeting(sparkleTex) {
-  const lines = CONFIG.greeting;
-  const W = 2048, lineH = 220, H = lineH * lines.length + 120;
-  const cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
-  const ctx = cv.getContext('2d');
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '150px "Sriracha", sans-serif';
-  // ปรับขนาดถ้าบรรทัดยาวเกิน
-  let size = 150;
-  const maxW = W * 0.94;
-  for (const s of lines) { const w = ctx.measureText(s).width; if (w > maxW) size = Math.min(size, 150 * maxW / w); }
-  ctx.font = `${Math.floor(size)}px "Sriracha", sans-serif`;
+  const W = 2048, lineH = 230, H = lineH * 2 + 120;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  const lines = [CONFIG.greetingLine1, CONFIG.greetingLine2];
+  const heartW = CONFIG.blueHeart ? 150 : 0;
+  let size = 160;
+  c.font = `${size}px "Sriracha", sans-serif`;
+  lines.forEach((s, i) => { const w = c.measureText(s).width + (i === 1 ? heartW : 0); if (w > W * 0.92) size = Math.min(size, 160 * W * 0.92 / w); });
+  c.font = `${Math.floor(size)}px "Sriracha", sans-serif`;
   lines.forEach((s, i) => {
     const y = 60 + lineH * (i + 0.5);
-    ctx.shadowColor = 'rgba(6, 18, 45, 0.95)';
-    ctx.shadowBlur = 36;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(s, W / 2, y);
-    ctx.shadowBlur = 10;
-    ctx.fillText(s, W / 2, y);
-    ctx.shadowBlur = 0;
-    ctx.fillText(s, W / 2, y);
+    const w = c.measureText(s).width;
+    const x = W / 2 - (i === 1 ? heartW / 2 : 0);
+    c.fillStyle = '#ffffff';
+    c.shadowColor = 'rgba(6,18,45,0.95)'; c.shadowBlur = 36; c.fillText(s, x, y);
+    c.shadowBlur = 10; c.fillText(s, x, y);
+    c.shadowBlur = 0; c.fillText(s, x, y);
+    if (i === 1 && CONFIG.blueHeart) drawHeart(c, x + w / 2 + heartW * 0.55, y + 4, size * 0.95);
   });
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  const planeW = 0.9, planeH = planeW * H / W;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const planeW = 1.15 * S, planeH = planeW * H / W;
   const group = new THREE.Group();
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH),
-    new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, opacity: 0 }));
-  mesh.renderOrder = 200;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), basicMat(t, { opacity: 0 }));
+  mesh.renderOrder = 800;
   group.add(mesh);
-  // ประกายรอบตัวอักษร
   const sparks = [];
-  const spots = [[-0.46, 0.06], [-0.40, -0.10], [0.44, 0.09], [0.47, -0.06], [-0.22, 0.15], [0.20, 0.16], [0.02, -0.17], [-0.30, -0.18], [0.33, -0.17], [0.0, 0.19]];
-  spots.forEach(([x, y], i) => {
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.05),
-      new THREE.MeshBasicMaterial({ map: sparkleTex, transparent: true, depthTest: false, depthWrite: false, opacity: 0, blending: THREE.AdditiveBlending }));
-    s.position.set(x, y * planeH / 0.4, 0.002);
-    s.renderOrder = 201;
-    group.add(s);
-    sparks.push({ s, ph: i * 0.77, sz: 0.7 + (i % 3) * 0.25 });
+  [[-0.47, 0.06], [-0.41, -0.1], [0.45, 0.09], [0.48, -0.06], [-0.22, 0.17], [0.2, 0.18], [0.02, -0.19], [-0.3, -0.2], [0.33, -0.19]].forEach(([x, y], i) => {
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(0.045, 0.045), basicMat(sparkleTex, { opacity: 0, blending: THREE.AdditiveBlending }));
+    s.position.set(x * planeW, y * planeH / 0.45, 0.002); s.renderOrder = 801;
+    group.add(s); sparks.push({ s, ph: i * 0.77, sz: 0.7 + (i % 3) * 0.25 });
   });
   group.visible = false;
   return { group, mesh, sparks };
 }
 
-// ---------- คำนวณท่าตามเวลา t (วินาทีนับจากเริ่ม) ----------
-export function applyState(card, t) {
-  const { root, float, shadow, layers, glow, greet } = card;
+// จังหวะเพลง: หาว่าอยู่ช่วงจังหวะไหน
+function beatPhase(st) {
+  if (st === null || st < BEATS[0]) return null;
+  let lo = 0, hi = BEATS.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (BEATS[mid] <= st) lo = mid; else hi = mid - 1; }
+  const b0 = BEATS[lo], b1 = BEATS[lo + 1] || b0 + 0.418;
+  return { i: lo, ph: clamp01((st - b0) / (b1 - b0)) };
+}
 
-  // 0–1 วิ: ยกลอยขึ้นและขยาย
-  const lift = easeOutCubic(clamp01(t / 1.0));
-  const bob = t > 1 ? 0.008 * Math.sin(2 * Math.PI * (t - 1) / 4) : 0;
-  float.position.z = CONFIG.floatHeight * lift + bob;
-  const sc = lerp(1, CONFIG.floatScale, lift);
-  float.scale.set(sc, sc, sc);
-  shadow.material.opacity = 0.6 * lift;
-  shadow.scale.setScalar(lerp(0.85, 1.05, lift));
-  const spread = lift;   // ระยะห่างระหว่างชั้น (มิติลึก)
+// ---------- คำนวณท่าตามเวลา ----------
+// t = วินาทีนับจากเจอการ์ด, songT = ตำแหน่งในเพลงตามนาฬิกาเสียง (ถ้ามี)
+export function applyState(card, t, songT = null) {
+  const { cardImg, dissolveMat, shadow, boyShadow, layers, glow, greet, sparks } = card;
 
+  // 1) ภาพการ์ดสลายเป็นประกายลอยขึ้น 3-4 วิ
+  const dp = clamp01(t / TIMES.dissolveDur);
+  dissolveMat.uniforms.progress.value = dp;
+  cardImg.visible = dp < 1;
+  for (const p of sparks.list) {
+    const lt = t - p.start;
+    if (t === 0 || lt <= 0 || lt > p.life) { p.s.visible = false; continue; }
+    const q = lt / p.life;
+    p.s.visible = true;
+    p.s.position.set(p.x + p.dx * q + 0.01 * Math.sin(lt * 5 + p.ph), p.y + 0.05 * q, 0.004 + p.rise * easeOutCubic(q));
+    const tw = 0.6 + 0.4 * Math.sin(lt * 18 + p.ph);
+    p.s.material.opacity = Math.min(1, q * 8) * (1 - q) * tw;
+    p.s.scale.setScalar(p.size * (1 - 0.4 * q) * (0.8 + 0.3 * tw));
+  }
+  shadow.material.opacity = 0.5 * clamp01((t - 4.0) / 2.0);
+
+  // ตำแหน่งในเพลง (ใช้โยกตัวตามจังหวะ)
+  const st = songT !== null ? songT : (t >= SONG_AT ? t - SONG_AT : null);
+  const bp = beatPhase(st);
+
+  // 2) ชิ้นกระดาษ
   for (const code in layers) {
-    const L = layers[code];
-    const sp = L.spec;
-    const g = L.g, m = L.m;
-    let dx = 0, dy = 0, rot = 0, sx = 1, sy = 1, op = 1;
-    const z = sp.depth * spread;
+    const L = layers[code], sp = L.spec, g = L.g, m = L.m;
+    let dx = 0, dy = 0, rot = 0, scx = 1, scy = 1, op = 0;
     if (code !== 'LB') m.material.color.setScalar(1);
-
-    if (code !== 'W') {
-      if (t < TIMES.flyOutStart) {
-        // อยู่ตำแหน่งเดิมตรงกับภาพการ์ด
-      } else if (t < sp.at) {
-        // 1–1.5 วิ: ปลิวขึ้นหายไป แล้วรอจังหวะเข้า
-        const k = clamp01((t - TIMES.flyOutStart - (L.z % 5) * 0.02) / 0.42);
-        const e = easeInCubic(k);
-        dy = e * 1.2;
-        rot = deg((L.z % 2 ? 1 : -1) * 18 * e);
-        op = 1 - k;
-        if (t >= TIMES.flyOutEnd) op = 0;
-      } else {
-        const p = clamp01((t - sp.at) / sp.dur);
-        const dt = t - sp.at;
-        switch (sp.in) {
-          case 'drop1': dy = (1 - easeOutOneBounce(p)) * 1.0; op = clamp01(p * 5); break;
-          case 'drop': dy = (1 - easeOutBounce(p)) * 0.8; rot = deg(25 * (1 - p)); op = clamp01(p * 5); break;
-          case 'pile': dy = (1 - easeOutBounce(p)) * 0.5; op = clamp01(p * 5); break;
-          case 'swingDrop':
-            dy = (1 - easeOutCubic(p)) * 0.55; op = clamp01(p * 4);
-            rot = p < 1 ? 0 : dampedSwing(dt - sp.dur, deg(3.5), 1.1, 2.2);
-            break;
-          case 'hang':
-            dy = (1 - easeOutBack(p, 2.2)) * 0.35; op = clamp01(p * 4);
-            rot = dampedSwing(dt, deg(code === 'PK' ? 12 : 9), 0.8, 1.2);
-            break;
-          case 'unfurl': {
-            const e = easeOutBack(p, 1.4);
-            sy = Math.max(0.02, e); op = clamp01(p * 4);
-            rot = deg(8 * (1 - p));
+    if (t >= sp.at) {
+      const p = clamp01((t - sp.at) / sp.dur), dt = t - sp.at;
+      op = 1;
+      switch (sp.in) {
+        case 'pile': dy = (1 - easeOutBounce(p)) * 0.55 * S; op = clamp01(p * 5); break;   // หล่นลงมาเด้งเบา ๆ
+        case 'swingDrop': dy = (1 - easeOutCubic(p)) * 0.45 * S; op = clamp01(p * 4); rot = p < 1 ? 0 : dampedSwing(dt - sp.dur, deg(3.5), 1.1, 2.2); break;
+        case 'hang': dy = (1 - easeOutBack(p, 2.2)) * 0.3 * S; op = clamp01(p * 4); rot = dampedSwing(dt, deg(code === 'PK' ? 12 : 9), 0.8, 1.2); break;
+        case 'unfurl': { const e = easeOutBack(p, 1.4); scy = Math.max(0.02, e); op = clamp01(p * 4); rot = deg(8 * (1 - p)); break; }
+        case 'slideL': dx = -(1 - easeOutCubic(p)) * 0.6 * S; op = easeOutCubic(p); break;
+        case 'slideR': dx = (1 - easeOutCubic(p)) * 0.6 * S; op = easeOutCubic(p); break;
+        case 'pop': { const e = p === 0 ? 0 : easeOutBack(p, 2.5); scx = scy = Math.max(0.001, e); op = clamp01(p * 4); break; }
+        case 'twinkleIn': {
+          const e = p === 0 ? 0 : easeOutBack(p, 3); scx = scy = Math.max(0.001, e); op = clamp01(p * 3);
+          rot = deg(90 * (1 - easeOutCubic(p))); m.material.color.setScalar(1 + 0.6 * (1 - p)); break;
+        }
+        case 'boy': {
+          if (p < 1) { dy = (1 - easeInQuad(p)) * 0.9 * S; op = clamp01(p * 6); }
+          else {   // ย่อตัวตอนแตะพื้นแล้วยืดกลับ แบบรุ่นแรก
+            const q = clamp01((dt - sp.dur) / 0.6), sq = Math.sin(Math.PI * q) * (1 - q * 0.3);
+            scy = 1 - 0.09 * sq; scx = 1 + 0.06 * sq;
+          }
+          break;
+        }
+        default: break;
+      }
+      const it = t - (sp.at + sp.dur);
+      if (it > 0) {
+        const r = clamp01(it / 1.0);
+        switch (sp.idle) {
+          case 'twinkle': {
+            const w = Math.sin(2 * Math.PI * t / 2.6 + L.phase);
+            scx *= 1 + 0.06 * w * r; scy *= 1 + 0.06 * w * r;
+            m.material.color.setScalar(lerp(1, 0.88 + 0.12 * (0.5 + 0.5 * Math.sin(2 * Math.PI * t / 2.0 + L.phase * 2)), r));
             break;
           }
-          case 'slideL': dx = -(1 - easeOutCubic(p)) * 0.8; op = clamp01(p * 3); break;
-          case 'slideR': dx = (1 - easeOutCubic(p)) * 0.8; op = clamp01(p * 3); break;
-          case 'pop': { const e = p === 0 ? 0 : easeOutBack(p, 2.5); sx = sy = Math.max(0.001, e); op = clamp01(p * 4); break; }
+          case 'breathe': { const w = 1 + 0.05 * Math.sin(2 * Math.PI * t / 2.2 + L.phase) * r; scx *= w; scy *= w; break; }
+          case 'swing': rot += deg(4) * Math.sin(2 * Math.PI * (t - sp.at) / 3.2) * r; break;
+          case 'swingSmall': rot += deg(2.5) * Math.sin(2 * Math.PI * (t - sp.at) / 2.6) * r; break;
+          case 'cloth': rot += deg(1.5) * Math.sin(2 * Math.PI * t / 3.8 + L.phase) * r; break;
+          case 'drift': dx += 12 * P * Math.sin(2 * Math.PI * t / 4 + L.phase) * r; break;
           case 'boy': {
-            if (p < 1) { dy = (1 - easeInQuad(p)) * 1.1; op = clamp01(p * 6); }
-            else {
-              // ย่อตัวตอนแตะพื้นแล้วยืดกลับ
-              const q = clamp01((dt - sp.dur) / 0.4);
-              const squash = Math.sin(Math.PI * q) * (1 - q * 0.3);
-              sy = 1 - 0.09 * squash; sx = 1 + 0.06 * squash;
-            }
+            // โยกตัวเบา ๆ ตามจังหวะเพลง (ซ้าย-ขวา ทุก 4 จังหวะ)
+            const r2 = clamp01((t - TIMES.boyLand - 0.6) / 1.5);
+            if (bp) rot += deg(1.6) * Math.sin(Math.PI * ((bp.i % 4) + bp.ph) / 2) * r2;
+            else rot += deg(1.2) * Math.sin(2 * Math.PI * t / 2.5) * r2;
             break;
           }
           default: break;
         }
-
-        // ท่าวนซ้ำหลังเข้าที่แล้ว
-        const it = t - (sp.at + sp.dur);
-        if (it > 0) {
-          const ramp = clamp01(it / 1.0);
-          switch (sp.idle) {
-            case 'twinkle': {
-              const w = Math.sin(2 * Math.PI * t / 1.7 + L.phase);
-              sx *= 1 + 0.05 * w * ramp; sy *= 1 + 0.05 * w * ramp;
-              const c = 0.9 + 0.1 * (0.5 + 0.5 * Math.sin(2 * Math.PI * t / 1.3 + L.phase * 2));
-              m.material.color.setScalar(lerp(1, c, ramp));
-              break;
-            }
-            case 'breathe': { const w = 1 + 0.04 * Math.sin(2 * Math.PI * t / 1.4 + L.phase) * ramp; sx *= w; sy *= w; break; }
-            case 'swing': rot += deg(4) * Math.sin(2 * Math.PI * (t - sp.at) / 3.2) * ramp; break;
-            case 'swingSmall': rot += deg(2.5) * Math.sin(2 * Math.PI * (t - sp.at) / 2.6) * ramp; break;
-            case 'cloth': rot += deg(1.5) * Math.sin(2 * Math.PI * t / 3.8 + L.phase) * ramp; break;
-            case 'drift': dx += (12 * U) * Math.sin(2 * Math.PI * t / 4 + L.phase) * ramp; break;
-            default: break;
-          }
-        }
       }
     }
-
-    // เด็ก: กะพริบตา กระโดดทักทาย และโยกตัวตามจังหวะเพลง
-    if (code === 'B') {
-      let map = L.texOpen;
-      if (t >= 9.0) {
-        const bt = (t - 9.0) % 3.0;          // กะพริบทุก 3 วิ
-        if (bt < 0.06) map = L.texHalf;
-        else if (bt < 0.16) map = L.texClosed;
-        else if (bt < 0.24) map = L.texHalf;
-      }
-      if (m.material.map !== map) { m.material.map = map; m.material.needsUpdate = true; }
-
-      if (t >= 9.3) {
-        // กระโดดดีใจ 2 ครั้ง ตอน 9.3 วิ แล้วทุก 6 วิ (แทนท่าโบกมือ จนกว่าจะวาดแขนเพิ่ม)
-        const ht = (t - 9.3) % 6.0;
-        if (ht < 1.0) {
-          const h = Math.abs(Math.sin(Math.PI * ht / 0.5));
-          dy += 0.022 * h;
-          const land = 1 - h;
-          sy *= 1 - 0.03 * land * (ht > 0.05 ? 1 : 0);
-        }
-        const ramp = clamp01((t - 9.3) / 1.0);
-        rot += deg(1.4) * Math.sin(2 * Math.PI * (t - 9.3) / 2.5) * ramp;   // 96 จังหวะต่อนาที ≈ 4 จังหวะ 2.5 วิ
-      }
-    }
-
-    g.position.set(L.base.x + dx, L.base.y + dy, z);
-    g.rotation.z = rot;
-    g.scale.set(sx, sy, 1);
+    g.position.set(L.base.x + dx, L.base.y + dy, L.base.z);
+    g.rotation.set(0, 0, rot);
+    g.scale.set(scx, scy, 1);
     m.material.opacity = op;
     g.visible = op > 0.001;
   }
 
-  // ไฟในโคม: ติดตอน 2.85 วิ วูบ 2 ครั้ง แล้ววูบเบา ๆ แบบสุ่ม
-  let gl = 0;
-  if (t < TIMES.flyOutStart) gl = 0.0;
-  else if (t >= TIMES.lightOn) {
-    const lt = t - TIMES.lightOn;
-    if (lt < 0.35) gl = (lt < 0.07 || (lt > 0.15 && lt < 0.22)) ? 1 : 0.15;
-    else gl = 0.9 + 0.1 * smoothNoise(t, 1.3);
+  // เด็กกะพริบตาทุก 4 วิ
+  const B = layers.B;
+  let map = B.texOpen;
+  if (t >= TIMES.blinkFrom) {
+    const bt = (t - TIMES.blinkFrom) % 4.0;
+    if (bt < 0.06) map = B.texHalf; else if (bt < 0.16) map = B.texClosed; else if (bt < 0.24) map = B.texHalf;
   }
-  glow.material.opacity = 0.85 * gl;
-  glow.visible = gl > 0.001;
-  glow.position.z = 0.008 * spread;
-  const lb = layers.LB;
-  if (lb && t >= TIMES.lightOn) lb.m.material.color.setScalar(0.88 + 0.12 * gl);
-  else if (lb && t >= TIMES.flyOutStart) lb.m.material.color.setScalar(0.7);
-  else if (lb) lb.m.material.color.setScalar(1);
+  if (B.m.material.map !== map) { B.m.material.map = map; B.m.material.needsUpdate = true; }
+  // เงาใต้เด็กบนพื้นการ์ด
+  const lift = B.g.position.y - B.base.y;
+  const fy = HINGE_Y + B.base.y * Math.cos(TILT) - B.base.z * Math.sin(TILT);
+  boyShadow.position.set(B.base.x, fy, 0.003);
+  boyShadow.material.opacity = 0.5 * B.m.material.opacity * clamp01(1 - lift * 3);
+  boyShadow.scale.setScalar(clamp01(1 - lift * 1.5) * 0.6 + 0.4);
+
+  // ไฟในโคม
+  let gl = 0;
+  if (t >= TIMES.lightOn) {
+    const lt = t - TIMES.lightOn;
+    gl = lt < 0.35 ? ((lt < 0.07 || (lt > 0.15 && lt < 0.22)) ? 1 : 0.15) : 0.9 + 0.1 * smoothNoise(t, 1.3);
+  }
+  glow.material.opacity = 0.85 * gl; glow.visible = gl > 0.001;
+  if (layers.LB) layers.LB.m.material.color.setScalar(t >= TIMES.lightOn ? 0.88 + 0.12 * gl : 0.7);
 
   // คำอวยพร
-  const gt = t - TIMES.greeting;
+  const gt = t - TIMES.greet;
   if (gt > 0) {
     greet.group.visible = true;
-    const p = clamp01(gt / 0.8);
-    const s = Math.max(0.001, easeOutBack(p, 1.8));
+    const p = clamp01(gt / 1.2);
+    const s = Math.max(0.001, easeOutBack(p, 1.4));
     greet.group.scale.set(s, s, 1);
     greet.mesh.material.opacity = clamp01(p * 2.5);
-    greet.group.position.z = 0.09 + 0.004 * Math.sin(2 * Math.PI * gt / 3);
+    greet.group.position.z = 0.22 * CONFIG.depthScale + 0.004 * Math.sin(2 * Math.PI * gt / 3);
     greet.sparks.forEach(({ s: sm, ph, sz }) => {
-      const w = Math.max(0, Math.sin(2 * Math.PI * gt / 1.6 + ph));
-      const k = clamp01((gt - 0.3) / 0.6);
-      sm.scale.setScalar(Math.max(0.001, w * sz * k));
-      sm.rotation.z = gt * 1.5 + ph;
-      sm.material.opacity = w * k;
+      const w = Math.max(0, Math.sin(2 * Math.PI * gt / 1.6 + ph)), k = clamp01((gt - 0.3) / 0.6);
+      sm.scale.setScalar(Math.max(0.001, w * sz * k)); sm.rotation.z = gt * 1.5 + ph; sm.material.opacity = w * k;
     });
-  } else {
-    greet.group.visible = false;
-  }
+  } else greet.group.visible = false;
+}
+
+// มุมมองสำหรับโหมดดูตัวอย่าง: มองตั้งฉากกับฉากป็อปอัพ เห็นการ์ดด้านล่าง
+export function viewInfo() {
+  const h = CARD_H * S, d = 0.25;
+  const center = new THREE.Vector3(0, HINGE_Y + (h / 2) * Math.cos(TILT) - d * Math.sin(TILT), (h / 2) * Math.sin(TILT) + d * Math.cos(TILT));
+  // มองลงมาเฉียงเล็กน้อยจากด้านหน้า (ประมาณ 25 องศาเหนือแนวตั้งฉาก) ให้เห็นพื้นการ์ด
+  const a = TILT - deg(25);
+  const normal = new THREE.Vector3(0, -Math.sin(a), Math.cos(a));
+  return { center, normal, height: h * 1.35 };
 }

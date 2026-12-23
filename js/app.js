@@ -1,7 +1,7 @@
 // ตัวควบคุมหลัก: หน้าเริ่ม เปิดกล้อง จับการ์ด แล้วเล่นแอนิเมชันกับเสียง
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { loadAssets, buildCard, applyState, SFX_EVENTS, CARD_H } from './scene.js';
+import { loadAssets, buildCard, applyState, SFX_EVENTS, CARD_H, viewInfo, SONG_AT } from './scene.js';
 import { CardAudio } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +14,7 @@ let assets = null;
 let card = null;
 let t0 = null;            // เวลาที่เริ่มเล่น (ms)
 let firedUpTo = -1;       // เสียงประกอบที่เล่นไปแล้ว
+let songStarted = false;
 
 function show(el, on) { $(el).classList.toggle('hidden', !on); }
 
@@ -26,17 +27,20 @@ function currentT() {
 function startTimeline() {
   t0 = performance.now() - (DEBUG_T || 0) * 1000;
   firedUpTo = DEBUG_T ? DEBUG_T : -1;
-  audio.startMusic();
+  songStarted = false;
+  audio.stopSong();
 }
 
 function tick() {
   if (!card) return;
   const t = currentT();
-  applyState(card, t);
   if (t0 !== null && !FREEZE) {
     for (const e of SFX_EVENTS) if (e.t > firedUpTo && e.t <= t) audio.play(e.name);
     firedUpTo = t;
+    // เพลงเริ่มตอนเด็กลงยืนบนกองยีนส์
+    if (!songStarted && t >= SONG_AT && t < SONG_AT + 1) { songStarted = true; audio.startSong(); }
   }
+  applyState(card, t, songStarted ? audio.songTime() : null);
 }
 
 // ---------- โหมด AR ----------
@@ -64,7 +68,12 @@ async function startAR() {
   anchor.onTargetFound = () => {
     show('scan', false);
     show('controls', true);
-    if (t0 === null) startTimeline();
+    if (t0 === null) {
+      startTimeline();
+      // แนะนำให้เอียงมือถือ เพราะฉากตั้งเกือบตรง มองจากด้านบนจะเห็นแค่ขอบ
+      setTimeout(() => show('tilt-hint', true), 3000);
+      setTimeout(() => show('tilt-hint', false), 10000);
+    }
   };
   anchor.onTargetLost = () => { show('scan', true); };
 
@@ -104,11 +113,13 @@ async function startPreview(withSound = true) {
   const fit = () => {
     const aspect = window.innerWidth / window.innerHeight;
     camera.aspect = aspect;
-    const needH = CARD_H * 1.3, needW = 1.25;
+    const v = viewInfo();
+    const needH = v.height * 1.15, needW = 1.2;
     const fov = camera.fov * Math.PI / 180;
     const dist = Math.max(needH / 2 / Math.tan(fov / 2), needW / 2 / Math.tan(fov / 2) / aspect);
-    camera.position.set(0, -dist * 0.32, dist);
-    camera.lookAt(0, 0.08, 0);
+    camera.position.copy(v.center).addScaledVector(v.normal, dist);
+    camera.up.set(0, 0, 1);
+    camera.lookAt(v.center);
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   };
@@ -141,13 +152,17 @@ async function startPreview(withSound = true) {
   show('controls', true);
   startTimeline();
   const loop = () => {
-    tiltGroup.rotation.set(rx, ry, 0);
+    tiltGroup.rotation.set(rx, 0, ry);
     tick();
     renderer.render(scene, camera);
     if (!FREEZE) requestAnimationFrame(loop);
     else window.__frameReady = true;
   };
-  if (FREEZE) setTimeout(loop, 50); else loop();
+  if (FREEZE) {
+    // สำหรับทดสอบ: วาดภาพที่วินาทีใดก็ได้
+    window.__render = (tt) => { tiltGroup.rotation.set(rx, 0, ry); applyState(card, tt, null); renderer.render(scene, camera); };
+    setTimeout(loop, 50);
+  } else loop();
 }
 
 // ---------- ปุ่ม ----------
